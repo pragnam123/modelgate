@@ -1,0 +1,30 @@
+# Benchmark catalogue: one provider, zero injected delay.
+#
+# The load test measures how much latency the gateway itself adds, so the
+# upstream must contribute as close to nothing as possible. Any non-zero
+# latency here would be measured as gateway overhead, which it is not.
+providers:
+  - name: bench
+    type: fake
+    options:
+      behavior:
+        mode: echo
+        chunk_words: 4
+      fault:
+        ttft_ms: 0
+        chunk_delay_ms: 0
+        latency_ms: 0
+    models:
+      - name: bench-model-v1
+        alias: fake-small
+        context_window: 32000
+        max_output_tokens: 2048
+        input_price_per_mtok: 0.05
+        output_price_per_mtok: 0.15
+        features: [streaming, tools, json_mode]
+        quality: 0.50
+        typical_latency_ms: 1
+        tasks: [chat, classify, summarize]
+
+virtual_models:
+  auto: {}

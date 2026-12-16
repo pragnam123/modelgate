@@ -1,0 +1,70 @@
+name: modelgate
+
+services:
+  postgres:
+    # pgvector/pgvector ships the extension prebuilt, so no compile step.
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: modelgate
+      POSTGRES_PASSWORD: modelgate
+      POSTGRES_DB: modelgate
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U modelgate -d modelgate"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    # Budget counters are reconstructed from the Postgres ledger on a cold
+    # start, so Redis is a cache, not a system of record: AOF is off by design.
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      MODELGATE_DATABASE_URL: postgresql+asyncpg://modelgate:modelgate@postgres:5432/modelgate
+      MODELGATE_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  gateway:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      MODELGATE_DATABASE_URL: postgresql+asyncpg://modelgate:modelgate@postgres:5432/modelgate
+      MODELGATE_REDIS_URL: redis://redis:6379/0
+      MODELGATE_PROVIDERS_FILE: /app/config/providers.yaml
+      MODELGATE_ROUTING_FILE: /app/config/routing.yaml
+      # Change this before exposing the dashboard or the admin API.
+      MODELGATE_ADMIN_TOKEN: ${MODELGATE_ADMIN_TOKEN:-change-me}
+      MODELGATE_REDACT_PROMPTS: "true"
+      MODELGATE_SEMANTIC_CACHE_ENABLED: "false"
+      MODELGATE_EMBEDDER: hashing
+      MODELGATE_OTEL_ENABLED: "false"
+      # Real upstreams read their keys from the environment; see
+      # config/providers.production.example.yaml.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  pgdata:

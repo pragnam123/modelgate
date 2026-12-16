@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ModelGate</title>
+<!-- No CDN: a self-hosted gateway should not need outbound network to render
+     its own dashboard. Charts are hand-rolled inline SVG. -->
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel-2: #1c232c; --line: #263040;
+    --ink: #e6edf3; --ink-dim: #8b949e; --ink-faint: #6e7681;
+    --accent: #58a6ff; --good: #3fb950; --warn: #d29922; --bad: #f85149;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel);
+    position: sticky; top: 0; z-index: 10;
+  }
+  h1 { font-size: 16px; margin: 0; letter-spacing: .3px; }
+  h1 span { color: var(--ink-faint); font-weight: 400; }
+  .spacer { flex: 1; }
+  input, select, button {
+    background: var(--panel-2); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font: inherit;
+  }
+  input { font-family: var(--mono); font-size: 12px; min-width: 240px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  main { padding: 24px; max-width: 1400px; margin: 0 auto; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px;
+  }
+  .card h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--ink-dim); margin: 0 0 10px; font-weight: 600;
+  }
+  .stat { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat small { font-size: 12px; color: var(--ink-faint); font-weight: 400; margin-left: 4px; }
+  .sub { color: var(--ink-faint); font-size: 12px; margin-top: 4px; }
+  section { margin-top: 24px; }
+  section > h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--ink-dim); margin: 0 0 12px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink-dim); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12px; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .pill {
+    display: inline-block; padding: 1px 7px; border-radius: 999px;
+    font-size: 11px; font-family: var(--mono); border: 1px solid var(--line);
+  }
+  .pill.ok   { color: var(--good); border-color: #1f6b33; }
+  .pill.miss { color: var(--ink-faint); }
+  .pill.bad  { color: var(--bad);  border-color: #6e2320; }
+  .pill.warn { color: var(--warn); border-color: #6b5420; }
+  .reason {
+    font-family: var(--mono); font-size: 11px; color: var(--ink-faint);
+    max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .reason:hover { white-space: normal; overflow: visible; color: var(--ink-dim); }
+  .empty { color: var(--ink-faint); padding: 20px; text-align: center; font-style: italic; }
+  #err {
+    display: none; margin: 16px 24px 0; padding: 10px 14px; border-radius: 8px;
+    background: #2d1618; border: 1px solid #6e2320; color: #ffb3ae; font-size: 13px;
+  }
+  svg text { fill: var(--ink-faint); font-size: 10px; font-family: var(--mono); }
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--ink-dim); margin-top: 8px; }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ModelGate <span>/ gateway dashboard</span></h1>
+  <div class="spacer"></div>
+  <select id="window">
+    <option value="1">last 24h</option>
+    <option value="7" selected>last 7d</option>
+    <option value="30">last 30d</option>
+  </select>
+  <input id="token" type="password" placeholder="X-Admin-Token" autocomplete="off">
+  <button id="refresh">Refresh</button>
+</header>
+<div id="err"></div>
+
+<main>
+  <div class="grid" id="stats"></div>
+
+  <section>
+    <h2>Spend per day</h2>
+    <div class="card"><div id="spendChart"></div></div>
+  </section>
+
+  <section>
+    <h2>Latency (hourly p50 / p95)</h2>
+    <div class="card">
+      <div id="latencyChart"></div>
+      <div class="legend">
+        <span><i class="swatch" style="background:#58a6ff"></i>p50</span>
+        <span><i class="swatch" style="background:#d29922"></i>p95</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Traffic by provider and model</h2>
+    <div class="card"><div id="routes"></div></div>
+  </section>
+
+  <section>
+    <h2>Evaluation history</h2>
+    <div class="card"><div id="evals"></div></div>
+  </section>
+
+  <section>
+    <h2>Recent requests</h2>
+    <div class="card"><div id="traces"></div></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k)    { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } }
+};
+
+const fmtUsd = (micros) => "$" + (micros / 1e6).toFixed(micros >= 1e6 ? 2 : 4);
+const fmtInt = (n) => (n ?? 0).toLocaleString("en-US");
+const pct = (x) => (100 * (x ?? 0)).toFixed(1) + "%";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function showError(message) {
+  const box = $("err");
+  box.textContent = message;
+  box.style.display = message ? "block" : "none";
+}
+
+async function api(path) {
+  const token = $("token").value.trim();
+  const response = await fetch(path, { headers: token ? { "X-Admin-Token": token } : {} });
+  if (!response.ok) {
+    let hint = response.status + " " + response.statusText;
+    if (response.status === 401 || response.status === 403) {
+      hint += " - set MODELGATE_ADMIN_TOKEN on the server and paste it above.";
+    }
+    throw new Error(path + ": " + hint);
+  }
+  return response.json();
+}
+
+// ---- charts (inline SVG, no dependencies) --------------------------------
+function barChart(target, rows, valueKey, labelKey, formatter) {
+  if (!rows.length) { target.innerHTML = '<div class="empty">No data in this window.</div>'; return; }
+  const W = 1000, H = 180, pad = { l: 56, r: 12, t: 12, b: 26 };
+  const max = Math.max(...rows.map(r => r[valueKey]), 1);
+  const bw = (W - pad.l - pad.r) / rows.length;
+  const y = (v) => pad.t + (H - pad.t - pad.b) * (1 - v / max);
+  const bars = rows.map((r, i) => {
+    const h = Math.max(1, (H - pad.t - pad.b) * (r[valueKey] / max));
+    const x = pad.l + i * bw;
+    return `<rect x="${x + bw * 0.15}" y="${H - pad.b - h}" width="${bw * 0.7}" height="${h}"
+              fill="#58a6ff" opacity="0.85"><title>${esc(r[labelKey])}: ${esc(formatter(r[valueKey]))}</title></rect>`;
+  }).join("");
+  const ticks = [0, 0.5, 1].map(f => {
+    const v = max * f;
+    return `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="#263040"/>
+            <text x="${pad.l - 8}" y="${y(v) + 3}" text-anchor="end">${esc(formatter(v))}</text>`;
+  }).join("");
+  const labels = rows.map((r, i) =>
+    (rows.length <= 16 || i % Math.ceil(rows.length / 16) === 0)
+      ? `<text x="${pad.l + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${esc(String(r[labelKey]).slice(5))}</text>`
+      : "").join("");
+  target.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img">${ticks}${bars}${labels}</svg>`;
+}
+
+function lineChart(target, rows) {
+  if (!rows.length) { target.innerHTML = '<div class="empty">No data in this window.</div>'; return; }
+  const W = 1000, H = 200, pad = { l: 56, r: 12, t: 12, b: 26 };
+  const max = Math.max(...rows.map(r => r.p95_ms), 1);
+  const x = (i) => pad.l + (W - pad.l - pad.r) * (rows.length === 1 ? 0.5 : i / (rows.length - 1));
+  const y = (v) => pad.t + (H - pad.t - pad.b) * (1 - v / max);
+  const path = (key, color) => {
+    const d = rows.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(r[key]).toFixed(1)}`).join(" ");
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2"/>` +
+      rows.map((r, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(r[key]).toFixed(1)}" r="2.5" fill="${color}">
+        <title>${esc(r.hour)} ${key}: ${fmtInt(r[key])}ms (${fmtInt(r.requests)} req)</title></circle>`).join("");
+  };
+  const ticks = [0, 0.5, 1].map(f => {
+    const v = max * f;
+    return `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="#263040"/>
+            <text x="${pad.l - 8}" y="${y(v) + 3}" text-anchor="end">${fmtInt(Math.round(v))}ms</text>`;
+  }).join("");
+  target.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img">
+    ${ticks}${path("p50_ms", "#58a6ff")}${path("p95_ms", "#d29922")}</svg>`;
+}
+
+function table(target, columns, rows, emptyText) {
+  if (!rows.length) { target.innerHTML = `<div class="empty">${esc(emptyText)}</div>`; return; }
+  const head = columns.map(c => `<th class="${c.num ? "num" : ""}">${esc(c.label)}</th>`).join("");
+  const body = rows.map(r =>
+    "<tr>" + columns.map(c => `<td class="${c.num ? "num" : (c.cls || "")}">${c.render(r)}</td>`).join("") + "</tr>"
+  ).join("");
+  target.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function cachePill(status) {
+  const cls = status === "miss" ? "miss" : "ok";
+  return `<span class="pill ${cls}">${esc(status)}</span>`;
+}
+
+function statusPill(code) {
+  const cls = code >= 500 ? "bad" : code >= 400 ? "warn" : "ok";
+  return `<span class="pill ${cls}">${code}</span>`;
+}
+
+// ---- load ----------------------------------------------------------------
+async function load() {
+  const days = $("window").value;
+  store.set("mg_token", $("token").value.trim());
+  store.set("mg_window", days);
+  showError("");
+  try {
+    const [summary, spend, latency, routes, evals, traces] = await Promise.all([
+      api(`/admin/metrics/summary?days=${days}`),
+      api(`/admin/metrics/spend?days=${days}`),
+      api(`/admin/metrics/latency?days=${days}`),
+      api(`/admin/metrics/routes?days=${days}`),
+      api(`/admin/metrics/evals?limit=15`),
+      api(`/admin/traces?limit=50`)
+    ]);
+
+    $("stats").innerHTML = [
+      ["Spend", fmtUsd(summary.spend_micros), `${fmtInt(summary.spend_micros)} micro-USD`],
+      ["Requests", fmtInt(summary.requests), `${fmtInt(summary.errors)} errors (${pct(summary.error_rate)})`],
+      ["Latency p50 / p95", `${fmtInt(summary.latency_ms.p50)}<small>ms</small> / ${fmtInt(summary.latency_ms.p95)}<small>ms</small>`,
+        `p99 ${fmtInt(summary.latency_ms.p99)}ms - TTFT p95 ${fmtInt(latency.ttft_ms.p95)}ms`],
+      ["Cache hit rate", pct(summary.cache_hit_rate), `${fmtInt(summary.cache_hits)} of ${fmtInt(summary.requests)} served from cache`],
+      ["Fallbacks", fmtInt(summary.fallbacks), "provider switches before first token"],
+      ["Tokens", fmtInt(summary.prompt_tokens + summary.completion_tokens),
+        `${fmtInt(summary.prompt_tokens)} in / ${fmtInt(summary.completion_tokens)} out`]
+    ].map(([label, value, sub]) =>
+      `<div class="card"><h2>${esc(label)}</h2><div class="stat">${value}</div><div class="sub">${esc(sub)}</div></div>`
+    ).join("");
+
+    barChart($("spendChart"), spend.series, "spend_micros", "day", (v) => fmtUsd(v));
+    lineChart($("latencyChart"), latency.series);
+
+    table($("routes"), [
+      { label: "Provider", render: r => `<span class="mono">${esc(r.provider)}</span>` },
+      { label: "Model", render: r => `<span class="mono">${esc(r.model)}</span>` },
+      { label: "Requests", num: true, render: r => fmtInt(r.requests) },
+      { label: "Spend", num: true, render: r => fmtUsd(r.spend_micros) },
+      { label: "Fallbacks", num: true, render: r => fmtInt(r.fallbacks) },
+      { label: "p95", num: true, render: r => fmtInt(r.p95_ms) + "ms" }
+    ], routes.routes, "No traffic recorded yet.");
+
+    table($("evals"), [
+      { label: "When", render: r => `<span class="mono">${esc(r.at.replace("T", " ").slice(0, 19))}</span>` },
+      { label: "Dataset", render: r => `<span class="mono">${esc(r.dataset)}</span>` },
+      { label: "Candidate", render: r => `<span class="mono">${esc(r.candidate.model || r.candidate.prompt || "-")}</span>` },
+      { label: "Result", render: r => r.passed ? '<span class="pill ok">pass</span>' : '<span class="pill bad">fail</span>' },
+      { label: "Pass rate", num: true, render: r => pct(r.metrics?.candidate?.pass_rate) },
+      { label: "Avg cost", num: true, render: r => fmtUsd(r.metrics?.candidate?.avg_cost_micros ?? 0) },
+      { label: "p95", num: true, render: r => fmtInt(r.metrics?.candidate?.p95_latency_ms ?? 0) + "ms" },
+      { label: "Gates failed", render: r => (r.gate_failures || []).length
+          ? `<span class="pill bad">${esc((r.gate_failures || []).map(g => g.gate).join(", "))}</span>` : "-" }
+    ], evals.runs, "No eval runs recorded. Run: modelgate eval --dataset <name>");
+
+    table($("traces"), [
+      { label: "Model", render: t => `<span class="mono">${esc(t.model || t.requested_model)}</span>` },
+      { label: "Task", render: t => `<span class="mono">${esc(t.task || "-")}</span>` },
+      { label: "Cache", render: t => cachePill(t.cache) },
+      { label: "Status", render: t => statusPill(t.status) },
+      { label: "Tokens", num: true, render: t => `${fmtInt(t.prompt_tokens)}/${fmtInt(t.completion_tokens)}` },
+      { label: "Cost", num: true, render: t => fmtUsd(t.cost_micros) },
+      { label: "Latency", num: true, render: t => fmtInt(t.latency_ms) + "ms" },
+      { label: "TTFT", num: true, render: t => t.ttft_ms == null ? "-" : fmtInt(t.ttft_ms) + "ms" },
+      { label: "FB", num: true, render: t => fmtInt(t.fallbacks) },
+      { label: "Route reason", cls: "reason", render: t => esc(t.route_reason) }
+    ], traces.traces, "No requests yet. Send one to /v1/chat/completions.");
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+$("refresh").addEventListener("click", load);
+$("window").addEventListener("change", load);
+$("token").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+$("token").value = store.get("mg_token") || "";
+$("window").value = store.get("mg_window") || "7";
+load();
+</script>
+</body>
+</html>

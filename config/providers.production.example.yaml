@@ -1,0 +1,69 @@
+# Example real-upstream catalogue. Copy to providers.yaml and set the env vars.
+# Nothing here is exercised by the test suite; tests must run with no paid key.
+
+providers:
+  - name: openai
+    type: openai
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    timeout_s: 90
+    models:
+      - name: gpt-4o-mini
+        alias: gpt-4o-mini
+        context_window: 128000
+        max_output_tokens: 16384
+        input_price_per_mtok: 0.15
+        output_price_per_mtok: 0.60
+        features: [streaming, tools, json_mode, vision, long_context]
+        quality: 0.72
+        typical_latency_ms: 700
+        tasks: [chat, code, summarize, classify]
+      - name: gpt-4o
+        alias: gpt-4o
+        context_window: 128000
+        max_output_tokens: 16384
+        input_price_per_mtok: 2.50
+        output_price_per_mtok: 10.00
+        features: [streaming, tools, json_mode, vision, long_context]
+        quality: 0.90
+        typical_latency_ms: 1200
+        tasks: [chat, code, judge, vision]
+
+  # Any OpenAI-compatible server: vLLM, Ollama, llama.cpp, TGI, LM Studio.
+  - name: vllm-local
+    type: openai_compat
+    base_url: http://vllm:8000/v1
+    api_key_env: null          # most local servers need no key
+    timeout_s: 120
+    models:
+      - name: Qwen/Qwen2.5-7B-Instruct
+        alias: local-7b
+        context_window: 32768
+        max_output_tokens: 4096
+        input_price_per_mtok: 0.0   # self-hosted: price it at your own cost model
+        output_price_per_mtok: 0.0
+        features: [streaming, tools, json_mode]
+        quality: 0.60
+        typical_latency_ms: 500
+        tasks: [chat, summarize, classify]
+
+  - name: groq
+    type: openai_compat
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    models:
+      - name: llama-3.3-70b-versatile
+        alias: llama-70b
+        context_window: 128000
+        max_output_tokens: 32768
+        input_price_per_mtok: 0.59
+        output_price_per_mtok: 0.79
+        features: [streaming, tools, json_mode, long_context]
+        quality: 0.78
+        typical_latency_ms: 300
+        tasks: [chat, code, summarize]
+
+virtual_models:
+  auto: {}
+  auto-cheap:
+    deny: ["openai/gpt-4o"]

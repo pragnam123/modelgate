@@ -1,0 +1,155 @@
+{
+  "hardware": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 2,
+    "memory_gb": 7.8,
+    "platform": "Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "postgres_client": "psql (PostgreSQL) 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+    "note": "The load generator and the gateway share these cores, so reported throughput is a floor, not the server's capacity on dedicated hardware."
+  },
+  "config": {
+    "url": "http://127.0.0.1:8099",
+    "model": "fake-small",
+    "requests": 2000,
+    "concurrency": 32,
+    "warmup": 50
+  },
+  "samples": [
+    {
+      "name": "provider floor, serial (in-process)",
+      "requests": 300,
+      "errors": 0,
+      "wall_s": 0.011,
+      "throughput_rps": 26318.4,
+      "mean_ms": 0.028,
+      "p50_ms": 0.012,
+      "p90_ms": 0.024,
+      "p95_ms": 0.046,
+      "p99_ms": 0.319,
+      "max_ms": 1.165,
+      "status_counts": {}
+    },
+    {
+      "name": "gateway serial, cache miss",
+      "requests": 300,
+      "errors": 0,
+      "wall_s": 2.554,
+      "throughput_rps": 117.5,
+      "mean_ms": 8.49,
+      "p50_ms": 8.234,
+      "p90_ms": 9.971,
+      "p95_ms": 11.387,
+      "p99_ms": 13.199,
+      "max_ms": 16.641,
+      "status_counts": {
+        "200": 300
+      }
+    },
+    {
+      "name": "gateway serial, exact cache hit",
+      "requests": 300,
+      "errors": 0,
+      "wall_s": 2.126,
+      "throughput_rps": 141.1,
+      "mean_ms": 7.06,
+      "p50_ms": 6.773,
+      "p90_ms": 8.416,
+      "p95_ms": 9.317,
+      "p99_ms": 13.291,
+      "max_ms": 15.035,
+      "status_counts": {
+        "200": 300
+      }
+    },
+    {
+      "name": "gateway serial, streaming",
+      "requests": 300,
+      "errors": 0,
+      "wall_s": 2.298,
+      "throughput_rps": 130.5,
+      "mean_ms": 7.631,
+      "p50_ms": 7.358,
+      "p90_ms": 8.953,
+      "p95_ms": 9.82,
+      "p99_ms": 12.924,
+      "max_ms": 15.503,
+      "status_counts": {
+        "200": 300
+      }
+    },
+    {
+      "name": "provider floor, c=32 (in-process)",
+      "requests": 2000,
+      "errors": 0,
+      "wall_s": 0.065,
+      "throughput_rps": 30660.3,
+      "mean_ms": 0.023,
+      "p50_ms": 0.012,
+      "p90_ms": 0.017,
+      "p95_ms": 0.022,
+      "p99_ms": 0.044,
+      "max_ms": 16.999,
+      "status_counts": {}
+    },
+    {
+      "name": "gateway c=32, cache miss",
+      "requests": 2000,
+      "errors": 0,
+      "wall_s": 10.699,
+      "throughput_rps": 186.9,
+      "mean_ms": 168.626,
+      "p50_ms": 157.224,
+      "p90_ms": 245.237,
+      "p95_ms": 307.675,
+      "p99_ms": 450.507,
+      "max_ms": 701.439,
+      "status_counts": {
+        "200": 2000
+      }
+    },
+    {
+      "name": "gateway c=32, exact cache hit",
+      "requests": 2000,
+      "errors": 0,
+      "wall_s": 10.087,
+      "throughput_rps": 198.3,
+      "mean_ms": 157.337,
+      "p50_ms": 129.083,
+      "p90_ms": 309.562,
+      "p95_ms": 381.06,
+      "p99_ms": 553.95,
+      "max_ms": 709.46,
+      "status_counts": {
+        "200": 2000
+      }
+    },
+    {
+      "name": "gateway c=32, streaming",
+      "requests": 1000,
+      "errors": 0,
+      "wall_s": 5.078,
+      "throughput_rps": 196.9,
+      "mean_ms": 158.384,
+      "p50_ms": 130.625,
+      "p90_ms": 276.969,
+      "p95_ms": 369.993,
+      "p99_ms": 545.531,
+      "max_ms": 740.119,
+      "status_counts": {
+        "200": 1000
+      }
+    }
+  ],
+  "overhead_ms": {
+    "serial, cache miss, p50": 8.222,
+    "serial, cache miss, p95": 11.341,
+    "serial, cache hit, p50": 6.761,
+    "serial, cache hit, p95": 9.271
+  },
+  "sustained_throughput": {
+    "cache miss, requests/s": 186.9,
+    "cache hit, requests/s": 198.3
+  },
+  "measured_at": "2026-12-16T23:54:23+0530"
+}

@@ -1,0 +1,160 @@
+# ModelGate provider catalogue.
+#
+# This default file contains only FakeProviders, so a fresh clone boots, serves
+# traffic and passes the whole test suite with no API key and no network.
+# See config/providers.production.example.yaml for real upstreams.
+#
+# Prices are USD per 1,000,000 tokens. Because micro-USD = tokens x price_per_mtok
+# exactly, all cost accounting in the gateway stays in integers.
+#
+# quality and typical_latency_ms are operator-assigned priors: the router uses
+# them to rank candidates. They are inputs you tune, not measurements.
+
+providers:
+  - name: fake-cheap
+    type: fake
+    options:
+      behavior:
+        mode: echo
+        chunk_words: 4
+      fault:
+        ttft_ms: 15
+        chunk_delay_ms: 2
+        latency_ms: 25
+    models:
+      - name: fake-small-v1
+        alias: fake-small
+        context_window: 16000
+        max_output_tokens: 2048
+        input_price_per_mtok: 0.05
+        output_price_per_mtok: 0.15
+        features: [streaming, tools, json_mode]
+        quality: 0.45
+        typical_latency_ms: 120
+        tasks: [chat, classify, summarize]
+
+  - name: fake-balanced
+    type: fake
+    options:
+      behavior:
+        mode: echo
+        prefix: ""
+        chunk_words: 3
+        # Knows 4 of the 6 example-dataset answers: a mid-tier model.
+        responses:
+          - match: "capital of france"
+            content: "Paris"
+          - match: "2 + 2"
+            content: "4"
+          - match: "planet in our solar system is largest"
+            content: "Jupiter"
+          - match: "chemical formula for water"
+            content: "H2O"
+      fault:
+        ttft_ms: 30
+        chunk_delay_ms: 4
+        latency_ms: 60
+    models:
+      - name: fake-mid-v1
+        alias: fake-mid
+        context_window: 128000
+        max_output_tokens: 8192
+        input_price_per_mtok: 0.50
+        output_price_per_mtok: 1.50
+        features: [streaming, tools, json_mode, long_context]
+        quality: 0.72
+        typical_latency_ms: 400
+        tasks: [chat, code, summarize, judge]
+
+  - name: fake-premium
+    type: fake
+    options:
+      behavior:
+        mode: echo
+        chunk_words: 2
+        # Knows all 6 example-dataset answers.
+        responses:
+          - match: "capital of france"
+            content: "Paris"
+          - match: "2 + 2"
+            content: "4"
+          - match: "planet in our solar system is largest"
+            content: "Jupiter"
+          - match: "chemical formula for water"
+            content: "H2O"
+          - match: "speed of light in metres per second"
+            content: "299792458"
+          - match: "extract the city and country"
+            content: '{"city": "Tokyo", "country": "Japan"}'
+      fault:
+        ttft_ms: 80
+        chunk_delay_ms: 8
+        latency_ms: 180
+    models:
+      - name: fake-large-v1
+        alias: fake-large
+        context_window: 200000
+        max_output_tokens: 16384
+        input_price_per_mtok: 3.00
+        output_price_per_mtok: 15.00
+        features: [streaming, tools, json_mode, vision, long_context]
+        quality: 0.93
+        typical_latency_ms: 900
+        tasks: [chat, code, judge, vision]
+
+  # Deliberately unreliable, so failure handling has something to handle.
+  # Serves the same alias as fake-small: the router prefers it on price, and
+  # falls back to fake-cheap when its circuit opens.
+  - name: fake-flaky
+    type: fake
+    options:
+      behavior:
+        mode: echo
+      fault:
+        ttft_ms: 10
+        latency_ms: 10
+        fail_rate: 0.0        # raise this to watch retries and fallback work
+        fail_status: 503
+    models:
+      - name: fake-small-v1
+        alias: fake-small
+        context_window: 16000
+        max_output_tokens: 2048
+        input_price_per_mtok: 0.04
+        output_price_per_mtok: 0.12
+        features: [streaming, tools, json_mode]
+        quality: 0.45
+        typical_latency_ms: 90
+        tasks: [chat, classify, summarize]
+
+  # Always answers badly. Exists so the eval gate has something to catch; the
+  # `auto` virtual model denies it so it never serves real traffic.
+  - name: fake-degraded
+    type: fake
+    options:
+      behavior:
+        mode: canned
+        canned: "I am not sure about that."
+      fault:
+        ttft_ms: 5
+        latency_ms: 5
+    models:
+      - name: fake-degraded-v1
+        alias: fake-degraded
+        context_window: 16000
+        max_output_tokens: 2048
+        input_price_per_mtok: 0.05
+        output_price_per_mtok: 0.15
+        features: [streaming, tools, json_mode]
+        quality: 0.10
+        typical_latency_ms: 50
+        tasks: [eval-fixture]
+
+# Client-facing names the router resolves freely across the catalogue.
+virtual_models:
+  auto:
+    deny: ["fake-degraded/fake-degraded-v1"]
+  auto-cheap:
+    deny: ["fake-premium/fake-large-v1", "fake-degraded/fake-degraded-v1"]
+  auto-quality:
+    allow: ["fake-premium/fake-large-v1", "fake-balanced/fake-mid-v1"]

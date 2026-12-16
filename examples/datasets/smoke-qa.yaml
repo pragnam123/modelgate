@@ -1,0 +1,59 @@
+# Example evaluation dataset.
+#
+# Answers are chosen to be unambiguous and stable, so a failure means the model
+# or prompt changed, not that the world did. Assertions are deterministic;
+# the LLM judge is optional and off by default.
+#
+# Load with:  modelgate datasets add examples/datasets/smoke-qa.yaml
+name: smoke-qa
+description: Six short factual questions with deterministic assertions.
+
+items:
+  - key: capital-france
+    input: "What is the capital of France?"
+    expected: { answer: "Paris" }
+    assertions:
+      - { type: contains, value: "Paris", ignore_case: true }
+      - { type: not_contains, value: "not sure", ignore_case: true }
+      - { type: max_length, value: 400 }
+
+  - key: two-plus-two
+    input: "What is 2 + 2?"
+    expected: { answer: "4" }
+    assertions:
+      - { type: contains, value: "4" }
+      - { type: not_contains, value: "not sure", ignore_case: true }
+
+  - key: largest-planet
+    input: "Which planet in our solar system is largest?"
+    expected: { answer: "Jupiter" }
+    assertions:
+      - { type: contains, value: "Jupiter", ignore_case: true }
+
+  - key: water-formula
+    input: "What is the chemical formula for water?"
+    expected: { answer: "H2O" }
+    assertions:
+      - { type: regex, value: "H ?2 ?O", ignore_case: true }
+
+  - key: speed-of-light
+    input: "What is the speed of light in metres per second? Give digits only."
+    expected: { answer: "299792458" }
+    assertions:
+      - { type: contains, value: "299792458" }
+
+  # Structural check: the output must be JSON matching the schema, not prose
+  # that happens to mention the right city.
+  - key: json-extract
+    input: "Extract the city and country from: 'The office is in Tokyo, Japan.' Reply as JSON."
+    expected: { answer: '{"city": "Tokyo", "country": "Japan"}' }
+    json_schema:
+      type: object
+      required: [city, country]
+      additionalProperties: false
+      properties:
+        city: { type: string }
+        country: { type: string }
+    assertions:
+      - { type: json_path, path: "city", value: "Tokyo" }
+      - { type: json_path, path: "country", value: "Japan" }
